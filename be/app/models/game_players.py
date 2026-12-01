@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 class GamePlayer(Base):
   __tablename__ = "game_players"
-  __table_args__ = (UniqueConstraint("game_uuid", "color"),)
+  __table_args__ = (UniqueConstraint("game_uuid", "color", name="player_colors_per_game"),)
 
   id: Mapped[int] = mapped_column(primary_key=True)
   rating: Mapped[int] = mapped_column()
