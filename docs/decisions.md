@@ -48,6 +48,8 @@ This is the project's memory for _why_ things are the way they are. Read it befo
 | D-020 | Account groups                                                            | Planned  |
 | D-021 | Account sync runs as a background job                                     | Accepted |
 | D-022 | Background job mechanism and how the frontend learns a sync finished      | Open     |
+| D-023 | `users.email` added now, seeded user looked up by email                   | Accepted |
+| D-024 | Sync always covers all of a user's accounts                               | Accepted |
 
 ## Log
 
@@ -211,3 +213,20 @@ This is the project's memory for _why_ things are the way they are. Read it befo
 - **Date:** 2026-11-25
 - **Status:** Open
 - **Context:** D-021 needs something to run the job, and the frontend needs a way to tell "sync not finished" from "no games". `last_synced_at` alone can't say that; a sync status on `chess_accounts` (never, queued, running, done, failed) probably can. Related: whether the frontend's follow-up request or the submit request itself should start the job. Related to D-013 and D-015.
+- **Update (2026-12-16):** The completion signal is polling, only while a sync is active: the frontend polls the account's sync status (TanStack Query `refetchInterval`, roughly every 2 to 3 seconds) until it reads `done` or `failed`, then stops. SSE and WebSockets were considered and rejected for now (they need a way for the job process to notify the connection-holding process, and long-lived connections complicate deployment); revisit if analysis progress (D-013) needs server push. The DB status stays the source of truth, so a reload mid-sync recovers. Still open: the job mechanism (`BackgroundTasks` vs a queue such as Celery or RQ) and the exact status field.
+
+### D-023 `users.email` added now, seeded user looked up by email
+
+- **Date:** 2026-12-16
+- **Status:** Accepted
+- **Context:** D-012 defers login and uses a seeded user behind `get_current_user`. The `users` table had only `id` and `created_at`, so there was nothing to look the seeded user up by.
+- **Decision:** `users.email` is added now: `NOT NULL`, with the named unique constraint `uq_users_email`. The seeded user's email comes from the required setting `SEED_USER_EMAIL` (`config.py`, `.env.example`). `be/scripts/seed_user.py` inserts that user if no row has that email (idempotent; run with `uv run python -m scripts.seed_user` from `be/`), and `get_current_user` looks the user up by the same setting. `password_hash` and other auth fields wait for the login work (D-012).
+- **Why / alternatives rejected:** Email will be the login identifier, so adding it now avoids reshaping `users` during the auth migration. Rejected: a fixed user ID in config (no schema change, but a lookup key that isn't a real field) and seeding inside an Alembic migration (mixes data into schema history). When login is built, normalize emails (lowercase on write and lookup); the unique constraint is case-sensitive.
+
+### D-024 Sync always covers all of a user's accounts
+
+- **Date:** 2026-12-16
+- **Status:** Accepted
+- **Context:** The sync button needs a scope, and a per-account sync would add a second entry point and a per-row control.
+- **Decision:** One sync action covers every chess account linked to the current user; there is no single-account sync. The server looks the accounts up through `user_chess_accounts` for the current user, and the client sends no account information. Because `last_synced_at` is per account (D-011), the sync loops over the accounts.
+- **Open:** Whether "all" includes followed accounts (D-019) or only primary ones. Follows have no limit, so syncing them all could mean many chess.com archive requests against its rate limit. Decide alongside the follow limit and D-022.
