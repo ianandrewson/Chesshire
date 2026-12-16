@@ -6,6 +6,7 @@ class Settings(BaseSettings):
   database_url: str
   environment: str = "dev"
   max_primary_accounts: int = 3
+  seed_user_email: str
 
 
 settings = Settings() # type: ignore
